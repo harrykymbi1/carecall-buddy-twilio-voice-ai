@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CareCall Buddy — Twilio ConversationRelay Caregiver Console</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  .hdr { background: linear-gradient(135deg, #be123c, #1d4ed8); padding: 20px 24px; border-radius: 12px; margin-bottom: 18px; }
+  .hdr h1 { margin: 0 0 6px 0; font-size: 22px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; }
+  button { background: #2563eb; color: #fff; border: 0; padding: 9px 14px; border-radius: 7px; cursor: pointer; font-weight: 600; margin: 4px 4px 4px 0; }
+  button.warn { background: #e11d48; }
+  input { width: 100%; padding: 9px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; margin: 8px 0; box-sizing: border-box; }
+  pre { background: #020617; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; color: #93c5fd; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; }
+  .ok { background: #065f46; color: #6ee7b7; }
+  .alert { background: #881337; color: #fda4af; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <h1>CareCall Buddy · Twilio ConversationRelay Live Elder Check-In</h1>
+    <div>Sub-200ms Voice Turn Handling · Graceful Barge-In Interruption · DTMF 1/9 Fallback · Instant Family Alerting</div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h3>Interactive ConversationRelay Simulator</h3>
+      <input id="promptInput" value="I forgot my morning pill, and honestly I feel a bit dizzy standing up." />
+      <div>
+        <button onclick="sendPrompt()">Send Voice Turn</button>
+        <button onclick="sendInterrupt()">Simulate Mid-Sentence Barge-In</button>
+        <button class="warn" onclick="sendDtmf('9')">Simulate DTMF-9 SOS</button>
+      </div>
+      <h4>Latest Twilio Relay Outbound Frame</h4>
+      <pre id="lastFrame">Ready.</pre>
+    </div>
+    <div class="card">
+      <h3>Family Caregiver Live Status Feed</h3>
+      <div id="callsBox">Loading...</div>
+    </div>
+  </div>
+</div>
+<script>
+async function refreshCalls() {
+  const r = await fetch('/api/calls');
+  const d = await r.json();
+  document.getElementById('callsBox').innerHTML = d.calls.map(c => `
+    <div style="border-bottom:1px solid #334155;padding:8px 0;">
+      <b>${c.elderName}</b> <small>(${c.callSid})</small>
+      <span class="badge ${c.wellnessStatus==='alert'?'alert':'ok'}">${c.wellnessStatus.toUpperCase()}</span>
+      <span class="badge ok">Med: ${c.medStatus}</span>
+      <span class="badge ok">Barge-ins: ${c.interruptionsHandled}</span>
+      ${c.alerts.length ? `<div style="color:#fda4af;margin-top:4px;">🚨 ${c.alerts.join(' | ')}</div>` : ''}
+    </div>
+  `).join('');
+}
+async function postFrame(frame) {
+  const r = await fetch('/api/simulate-frame', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(frame)});
+  const d = await r.json();
+  document.getElementById('lastFrame').textContent = JSON.stringify(d.relayResponse, null, 2);
+  refreshCalls();
+}
+function sendPrompt() {
+  postFrame({type:'prompt', callSid:'CA_LIVE_DEMO', voicePrompt: document.getElementById('promptInput').value});
+}
+function sendInterrupt() {
+  postFrame({type:'interrupt', callSid:'CA_LIVE_DEMO', utteranceUntilInterrupt:'Good morning Mrs. Park, did you—'});
+}
+function sendDtmf(d) {
+  postFrame({type:'dtmf', callSid:'CA_LIVE_DEMO', digit:d});
+}
+refreshCalls();
+</script>
+</body>
+</html>
